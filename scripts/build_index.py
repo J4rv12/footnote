@@ -42,8 +42,10 @@ async def main() -> int:
         current_edition=settings.current_edition,
     )
     # Chunk.text has no heading, and the title carries much of what a section
-    # is about ("Home reporting time"). The edition stays out: an unchanged
-    # rule embeds identically in both, and retrieval breaks the tie.
+    # is about ("Home reporting time"). The edition stays out, so an unchanged
+    # rule's two editions get the same text. Voyage still returns vectors
+    # about 1e-7 apart for them (measured in U11), so dense search ranks them
+    # next to each other, but not tied; see `dense_search`.
     texts = [f"{chunk.title}\n\n{chunk.text}" for chunk in chunks]
 
     batches: list[np.ndarray] = []
