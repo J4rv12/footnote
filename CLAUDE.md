@@ -104,8 +104,10 @@ Hybrid: dense search and BM25 run side by side, merged with reciprocal rank fusi
 ### The index
 
 Built offline by `scripts/build_index.py` (`make index`), never at runtime. Output is committed
-in `index/`: `chunks.jsonl`, `embeddings.npy`, `bm25.json`, `manifest.json`. The manifest holds
-the sha256 of every corpus file, the chunker settings, the embedding model and its dimension.
+in `index/`: `chunks.jsonl`, `embeddings.npy`, `manifest.json`. The manifest holds the sha256
+of every corpus file, the chunker settings, the embedding model and its dimension, and of the
+two other files. BM25 statistics are not committed: they are counted from `chunks.jsonl` at
+load (about 3 ms for the handbook), so they can't drift from the file the manifest pins.
 **CI fails if `corpus/` or the chunker changed and the manifest wasn't rebuilt.** Loads at
 startup in under one second. If any committed index file exceeds 20 MB, stop and reconsider
 (smaller `output_dimension`, float16).
@@ -198,7 +200,7 @@ footnote/
 │   ├── prompts/         # versioned .md prompt files (answer_v1.md)
 │   └── routes/          # ask.py, health.py
 ├── corpus/inter-mediate/    # the handbook, one .md per document and edition
-├── index/               # committed build output: chunks.jsonl, embeddings.npy, bm25.json, manifest.json
+├── index/               # committed build output: chunks.jsonl, embeddings.npy, manifest.json
 ├── scripts/build_index.py
 ├── eval/
 │   ├── dataset.jsonl    # 25 labelled questions

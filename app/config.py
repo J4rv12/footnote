@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # The edition whose chunks carry is_current=True (corpus/README.md).
     current_edition: str = "2026-27"
 
+    # --- Keyword search (U12). The textbook defaults, not yet tuned. ---
+    # k1: how fast repeats of a word stop adding score. 0 counts a word once
+    # however often it appears; higher keeps rewarding repeats for longer.
+    bm25_k1: float = Field(default=1.5, ge=0)
+    # b: how much a long chunk is penalised. 0 ignores length, 1 scales fully
+    # by it. Outside 0..1 the formula stops meaning anything.
+    bm25_b: float = Field(default=0.75, ge=0, le=1)
+
 
 @lru_cache
 def get_settings() -> Settings:
