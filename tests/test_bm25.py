@@ -58,7 +58,7 @@ def test_a_query_with_no_known_words_scores_zero_everywhere(query: str) -> None:
 
 
 def test_a_codename_ranks_its_chunk_first_on_the_handbook() -> None:
-    """VIPER appears in one chunk of 167. Dense search can miss a made-up
+    """VIPER appears in one chunk of 130. Dense search can miss a made-up
     word like this; BM25 must not. Title and text, as U13 will pass them."""
     lines = (INDEX_DIR / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
     chunks = [Chunk.model_validate_json(line) for line in lines]

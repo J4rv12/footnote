@@ -147,6 +147,55 @@ def test_corpus_reads_only_top_level_handbook_files(tmp_path: Path) -> None:
     assert len(chunks) == 2
 
 
+OLD_EDITION = """\
+## 1.1 Reporting
+
+Report by 13:00.
+
+## 1.2 Phones
+
+Phones go in the pouch.
+
+## 1.3 Parking
+
+Park in bay B.
+"""
+
+# 1.1 changed text, 1.2 is copied unchanged, 1.3 kept its text under a new title.
+NEW_EDITION = """\
+## 1.1 Reporting
+
+Report by 12:30.
+
+## 1.2 Phones
+
+Phones go in the pouch.
+
+## 1.3 Car park
+
+Park in bay B.
+"""
+
+
+def test_an_unchanged_old_section_is_dropped_and_a_changed_one_kept(tmp_path: Path) -> None:
+    club_dir = tmp_path / "inter-mediate"
+    club_dir.mkdir()
+    (club_dir / "code-of-conduct-2025-26.md").write_text(OLD_EDITION)
+    (club_dir / "code-of-conduct-2026-27.md").write_text(NEW_EDITION)
+
+    chunks = chunk_corpus(club_dir, max_chunk_words=200, current_edition="2026-27")
+
+    # Old 1.2 is gone. Old 1.1 (new text) and old 1.3 (new title) stay, in
+    # file order, ahead of every current chunk.
+    assert [c.chunk_id for c in chunks] == [
+        "code-of-conduct-2025-26#1.1",
+        "code-of-conduct-2025-26#1.3",
+        "code-of-conduct-2026-27#1.1",
+        "code-of-conduct-2026-27#1.2",
+        "code-of-conduct-2026-27#1.3",
+    ]
+
+
 # --- The real handbook ---
 
 
@@ -182,6 +231,18 @@ def test_handbook_trap_sections_exist() -> None:
         "code-of-conduct-2026-27#3.2",
         "media-policy-2026-27#5.1",
     } <= paths
+
+
+def test_every_old_handbook_chunk_differs_from_the_current_edition() -> None:
+    """The rule the superseded flag relies on: an old chunk's wording changed.
+
+    Over-dropping is caught by test_handbook_trap_sections_exist, which needs
+    the two old sections that did change.
+    """
+    chunks = handbook()
+    current = {(c.title, c.text) for c in chunks if c.is_current}
+
+    assert not [c.chunk_id for c in chunks if not c.is_current and (c.title, c.text) in current]
 
 
 def test_every_handbook_section_is_one_chunk() -> None:

@@ -18,7 +18,7 @@
     "dimension": 1024
   },
   "outputs": {
-    "chunks.jsonl": "9ff0efa5446ba18d98b1465f0d08004fb363e1be472b5e45a9e1e0f2f0adff3f",
-    "embeddings.npy": "076da468dab67e494fbd73ed3cd8b49f5b3aaef68af26fc2255f2fdf6be1ad43"
+    "chunks.jsonl": "6f347895e1ef017a98bbfc5a87c8fd6fb1e442d10ecbfe793466abd766557e67",
+    "embeddings.npy": "fa04b21e18c8f4706a66e6d7d619147d16aaa81f6c51d82191a9db3b6f2bdcca"
   }
 }

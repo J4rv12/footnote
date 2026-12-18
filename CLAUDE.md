@@ -91,6 +91,9 @@ Hybrid: dense search and BM25 run side by side, merged with reciprocal rank fusi
 - **Chunking** at headings. A chunk is one section; a section over `max_chunk_words` splits at
   paragraph boundaries. Each chunk carries `chunk_id`, `doc_id`, `club`, `edition`,
   `is_current`, `section_path` (e.g. `matchday-ops-2026-27#2.3`), `title`, `text`.
+- **One copy of an unchanged rule.** An old-edition section whose title and text match the
+  current edition is dropped at chunking, so `superseded: true` always means last season's
+  wording differs. Not that the meaning did: a typo fix still keeps the old copy.
 - **Dense:** Voyage embeddings, cosine similarity over a numpy matrix. Brute force over a few
   hundred chunks takes about a millisecond; a vector database would add a service, a network
   hop and a failure mode to solve a problem this corpus doesn't have.

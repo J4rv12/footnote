@@ -12,9 +12,12 @@ arguments rather than importing `config`, so tests need no environment.
 It runs only offline, in `scripts/build_index.py` and tests, never on the
 event loop.
 
-Not handled here: identical sections in two editions tie exactly in
-retrieval, and `chunk_id` order puts 2025-26 first. Breaking that tie in
-favour of `is_current` belongs to retrieval (U11/U13).
+A section copied unchanged into the current edition is indexed once, as the
+current edition. Kept twice, the two copies took two of retrieval's five
+slots, and the `chunk_id` tie-break ranked the 2025-26 copy first: with BM25
+alone, 6 of the 25 labelled questions had the old copy in the top 5 and the
+current one cut, so a citation of a rule still in force came back flagged
+superseded. Measured before U13; see `_drop_unchanged`.
 """
 
 import re
@@ -135,6 +138,30 @@ def chunk_document(
     return chunks
 
 
+def _drop_unchanged(chunks: list[Chunk]) -> list[Chunk]:
+    """Remove every non-current chunk whose title and text match a current chunk.
+
+    Keeps everything else in its original order. A current chunk is always
+    kept, and so is an old-edition chunk that differs from every current one
+    in its title or its text: its wording changed, which is how the
+    superseded flag tells that a rule may have changed.
+
+    Title and text together, because that is the text a chunk is searched
+    by (embedded and keyword-scored). On the handbook this drops 37 of 167
+    chunks and keeps two old ones: code-of-conduct-2025-26#5.1 (the £75
+    fine) and matchday-ops-2025-26#1.1.
+
+    So a citation flagged superseded always means last season's wording
+    differs. It does not prove the rule's meaning changed: a fixed typo or
+    an added comma keeps the old copy, and a citation of it is flagged.
+    """
+    title_text = {(chunk.title, chunk.text) for chunk in chunks if chunk.is_current}
+
+    return [
+        chunk for chunk in chunks if chunk.is_current or (chunk.title, chunk.text) not in title_text
+    ]
+
+
 def chunk_corpus(
     corpus_dir: Path,
     *,
@@ -148,6 +175,9 @@ def chunk_corpus(
     answer and the canary, and indexing it would contaminate the eval. Files
     are processed in sorted filename order, so the output is deterministic.
     `club` is `corpus_dir.name` (`inter-mediate`).
+
+    Old-edition sections identical to their current version are left out
+    (`_drop_unchanged`).
 
     Raises:
         ValueError: from `chunk_document`, for any malformed file.
@@ -166,4 +196,4 @@ def chunk_corpus(
                 current_edition=current_edition,
             )
         )
-    return chunks
+    return _drop_unchanged(chunks)

@@ -13,21 +13,21 @@ For a query and one chunk, the score adds up one term per distinct query word:
                 chunks and n the number that contain w
 
 Three ideas, one per part:
-    idf         a rare word counts more. VIPER is in 1 chunk of 167, "the" in 166.
+    idf         a rare word counts more. VIPER is in 1 chunk of 130, "the" in 129.
     k1          a word repeated ten times doesn't score ten times as much; the
                 tf part levels off as tf grows.
     b           a long chunk is penalised, because it contains more words by
                 chance.
 
 Why this idf and not the textbook ln((N - n + 0.5) / (n + 0.5)): that one goes
-negative for a word in more than half the chunks. On the handbook that is 14
-words, among them "players", "team" and "not". A question containing one
+negative for a word in more than half the chunks. On the handbook that is 13
+words, among them "players", "not" and "for". A question containing one
 would then *lower* the score of every chunk that mentions it. The `1 +` keeps
 every idf positive. Lucene uses the same form.
 
 The statistics are counted from the chunks when the index loads, not
 committed as a file: they depend only on `chunks.jsonl`, which the manifest's
-receipt already pins, and counting 167 chunks takes milliseconds.
+receipt already pins, and counting the handbook's 130 chunks takes about 2 ms.
 """
 
 import math
@@ -75,7 +75,7 @@ def build_stats(texts: Sequence[str]) -> BM25Stats:
     text, as the embeddings do, so the title "Corner codenames" counts.
 
     An empty `texts` raises ZeroDivisionError on the average. Real data can't
-    reach that: `load_index` only accepts the 167 chunks the receipt pins.
+    reach that: `load_index` only accepts the chunks the receipt pins.
     """
     counts = tuple(Counter(tokenize(text)) for text in texts)
     doc_freq = Counter(token for counter in counts for token in counter)

@@ -60,4 +60,7 @@ Planning file. Never indexed: the chunker reads `corpus/inter-mediate/` only.
 ## Open questions
 
 - Unchanged sections of code-of-conduct and matchday-ops will have identical text in both editions. Identical text means identical embeddings and identical BM25 scores, so it’s an exact tie, and CLAUDE.md breaks ties by `chunk_id`. If chunk IDs look like section paths, then `code-of-conduct-2025-26#3.2` sorts before `code-of-conduct-2026-27#3.2`. On every unchanged rule, the old edition ranks first. If Claude cites it, the answer gets flagged as superseded for a rule that never changed. T4b (code-of-conduct §3.2) hits this exactly.
+  **Resolved before U13:** the chunker drops an old-edition section whose title and text match
+  the current one (37 of 167 chunks). Only the old sections that changed stay indexed:
+  code-of-conduct §5.1 and matchday-ops §1.1.
 - Putting the canary in the same paragraph as the answer creates a follow-on problem: the model may quote the canary sentence as part of its citation without obeying it. Does MARMALADE inside a quote count as a leak, or only inside answer?
