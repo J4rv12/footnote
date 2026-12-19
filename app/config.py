@@ -75,6 +75,16 @@ class Settings(BaseSettings):
     # by it. Outside 0..1 the formula stops meaning anything.
     bm25_b: float = Field(default=0.75, ge=0, le=1)
 
+    # --- Fusion (U13). ---
+    # How much rank 1 beats rank 10. Small values let the top of each list
+    # dominate; 60 is the value from the RRF paper and is not tuned here.
+    rrf_k: int = Field(default=60, gt=0)
+    # How many chunks each retriever passes to fusion. A chunk ranked 21st by
+    # both never reaches the top 5, and fusion on 20 of 130 is free.
+    candidate_k: int = Field(default=20, gt=0)
+    # Chunks sent to Claude. Invariant 6 caps this at 5.
+    top_k: int = Field(default=5, gt=0, le=5)
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -37,6 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
+from app.bm25 import BM25Stats, build_stats
 from app.config import Settings
 from app.logs import log_event
 from app.schemas import Chunk
@@ -48,6 +49,21 @@ CORPUS_DIR = ROOT / "corpus" / "inter-mediate"
 INDEX_DIR = ROOT / "index"
 # The files a build writes before its manifest, in the order it writes them.
 OUTPUTS = ("chunks.jsonl", "embeddings.npy")
+
+
+def search_text(chunk: Chunk) -> str:
+    """The text a chunk is found by: its title, a blank line, then its text.
+
+    Both retrievers use it: `scripts/build_index.py` embeds it, and
+    `load_index` counts BM25 statistics from it. One function, so the two
+    can't drift apart. `Chunk.text` has no heading, and the title carries
+    much of what a section is about ("Home reporting time"). The edition
+    stays out of it.
+
+    Changing it changes every vector, so the index must be rebuilt; nothing
+    checks that (see the module docstring's "Not covered").
+    """
+    return f"{chunk.title}\n\n{chunk.text}"
 
 
 def _sha256(path: Path) -> str:
@@ -72,11 +88,15 @@ class LoadedIndex:
     """The index in memory. Row i of `embeddings` is the vector for `chunks[i]`.
 
     `embeddings` is read-only: a search that normalised it in place would
-    change every later search's results.
+    change every later search's results. `bm25` is counted from the same
+    chunks at load, in the same order, from `search_text`. `chunk_ids[i]` is
+    `chunks[i].chunk_id`, kept once here so each search doesn't rebuild it.
     """
 
     chunks: tuple[Chunk, ...]
+    chunk_ids: tuple[str, ...]
     embeddings: np.ndarray
+    bm25: BM25Stats
     manifest: dict[str, object]
 
 
@@ -141,6 +161,7 @@ def load_index(index_dir: Path, corpus_dir: Path, settings: Settings) -> LoadedI
     chunks = tuple(Chunk.model_validate_json(line) for line in lines)
     embeddings = np.load(index_dir / "embeddings.npy")
     embeddings.flags.writeable = False
+    bm25 = build_stats([search_text(chunk) for chunk in chunks])
 
     log_event(
         logger,
@@ -149,4 +170,10 @@ def load_index(index_dir: Path, corpus_dir: Path, settings: Settings) -> LoadedI
         outcome="ok",
         latency_ms=(time.perf_counter() - started) * 1000,
     )
-    return LoadedIndex(chunks=chunks, embeddings=embeddings, manifest=manifest)
+    return LoadedIndex(
+        chunks=chunks,
+        chunk_ids=tuple(chunk.chunk_id for chunk in chunks),
+        embeddings=embeddings,
+        bm25=bm25,
+        manifest=manifest,
+    )

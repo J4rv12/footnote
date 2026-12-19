@@ -24,7 +24,7 @@ import numpy as np
 from app.chunker import chunk_corpus
 from app.config import get_settings
 from app.embed import embed
-from app.index import CORPUS_DIR, INDEX_DIR, build_manifest, receipt
+from app.index import CORPUS_DIR, INDEX_DIR, build_manifest, receipt, search_text
 from app.logs import configure_logging
 
 # Voyage's limit on inputs per request. A chunk is at most max_chunk_words
@@ -41,12 +41,7 @@ async def main() -> int:
         max_chunk_words=settings.max_chunk_words,
         current_edition=settings.current_edition,
     )
-    # Chunk.text has no heading, and the title carries much of what a section
-    # is about ("Home reporting time"). The edition stays out, so an unchanged
-    # rule's two editions get the same text. Voyage still returns vectors
-    # about 1e-7 apart for them (measured in U11), so dense search ranks them
-    # next to each other, but not tied; see `dense_search`.
-    texts = [f"{chunk.title}\n\n{chunk.text}" for chunk in chunks]
+    texts = [search_text(chunk) for chunk in chunks]
 
     batches: list[np.ndarray] = []
     for start in range(0, len(texts), BATCH_SIZE):

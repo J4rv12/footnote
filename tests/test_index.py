@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.bm25 import build_stats
 from app.chunker import chunk_corpus
 from app.config import get_settings
 from app.index import (
@@ -26,6 +27,7 @@ from app.index import (
     build_manifest,
     load_index,
     receipt,
+    search_text,
 )
 from app.schemas import Chunk
 
@@ -95,6 +97,14 @@ def test_committed_index_loads_with_one_read_only_row_per_chunk() -> None:
     assert index.embeddings.shape == (len(index.chunks), get_settings().voyage_output_dimension)
     with pytest.raises(ValueError, match="read-only"):
         index.embeddings[0, 0] = 0.0
+
+
+def test_loaded_bm25_stats_line_up_with_the_chunks() -> None:
+    """Entry i of the BM25 stats is chunk i, counted from its search_text."""
+    index = load_index(INDEX_DIR, CORPUS_DIR, get_settings())
+
+    assert index.chunk_ids == tuple(c.chunk_id for c in index.chunks)
+    assert index.bm25 == build_stats([search_text(c) for c in index.chunks])
 
 
 @pytest.mark.parametrize(
