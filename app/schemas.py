@@ -29,3 +29,37 @@ class Chunk(BaseModel):
     section_path: str
     title: str
     text: str
+
+
+class Citation(BaseModel):
+    """One quote as Claude wrote it. Unchecked until `verify.py` has seen it.
+
+    There is no `superseded` field: code sets that from the index, and Claude
+    is never asked (invariant 7).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str
+    quote: str
+
+
+class GroundedAnswer(BaseModel):
+    """Claude's whole reply. Invariants 3 and 4 live here.
+
+    No field can carry an action, and `extra="forbid"` turns an invented one
+    into a ValidationError instead of dropping it silently.
+
+    Claude writes the fields in this order, so the quotes are copied before
+    the answer is written. Reordering them changes every recorded request.
+
+    `answer` is None when `answerable` is False. Neither that nor "answerable
+    needs a citation" is enforced here: a ValidationError would buy a second
+    billed call, and the verifier can settle both for free.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    citations: list[Citation]
+    answerable: bool
+    answer: str | None
