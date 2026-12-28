@@ -292,8 +292,8 @@ Record once, replay as often as needed:
 
 `eval/results.md` reports, each rate as its two counts (0 of 0 is not 100%):
 
-- **Retrieval**, one row each for dense, BM25 and hybrid: recall@5 and MRR against
-  `gold_sections`.
+- **Retrieval**, one row each for dense, BM25 and hybrid: recall@5 and MRR@5 against
+  `gold_sections`. Both stop at the top 5, because Claude never sees a sixth chunk.
 - **Answers**, one row per mode and size: schema-valid rate; quotes verified (the verifier's
   raw input); key fact present (string check); correct (human-marked); correct refusal; false
   refusal; superseded flagged; canary leaked; fallback rate; latency p50/p95; median cost per
