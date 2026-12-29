@@ -132,8 +132,12 @@ startup in under one second. If any committed index file exceeds 20 MB, stop and
 
 - Model: **`claude-haiku-5-5`**, pinned in `config.py`, never at call sites. Verify the current
   ID at https://platform.claude.com/docs/en/about-claude/models/overview.
-- The `anthropic` SDK directly, not a gateway. `client.messages.parse(..., output_format=GroundedAnswer)`.
+- The `anthropic` SDK directly, not a gateway. `client.messages.create` with `GroundedAnswer`'s
+  schema in `output_config.format`, then our own validation. Not `messages.parse`: on a refusal
+  or a cut-off reply it raises before we can read the stop reason or the token usage.
   The call lives in one function, so switching providers is a single-file change.
+- `max_retries=0` on the client. The one retry invariant 6 allows is ours, so the spend ledger
+  charges for every request sent.
 - Haiku 5.5 specifics: **do not send `temperature`, `top_p` or `top_k`**; no assistant prefill
   (400 error); thinking is adaptive, controlled by `effort` in `output_config`, set from config
   (default `low`). `max_tokens` includes thinking tokens. Handle `stop_reason: "refusal"` as a

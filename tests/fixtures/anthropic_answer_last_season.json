@@ -1,0 +1,44 @@
+{
+  "question": "What time did Inter Mediate players have to be at the ground for home games in 2025/26?",
+  "chunk_ids": [
+    "matchday-ops-2026-27#1.1",
+    "matchday-ops-2025-26#1.1",
+    "code-of-conduct-2026-27#4.2",
+    "code-of-conduct-2026-27#1.1",
+    "code-of-conduct-2026-27#3.2"
+  ],
+  "largest_request_input_tokens": 3473,
+  "response": {
+    "id": "msg_011CiVuBCdDFRfeN7vgDs8Qm",
+    "container": null,
+    "content": [
+      {
+        "text": "{\"citations\":[{\"quote\":\"For home matches, players report to the home dressing room at the Middling Ground 3 h 15 min before kick-off.\",\"chunk_id\":\"matchday-ops-2025-26#1.1\"}],\"answerable\":true,\"answer\":\"For the 2025/26 season, players had to report to the home dressing room at the Middling Ground 3 hours 15 minutes before kick-off for home matches. This comes from the superseded 2025-26 edition, which has since been replaced by a 2 h 15 min reporting time for 2026/27.\"}",
+        "type": "text"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "global",
+      "input_tokens": 2350,
+      "output_tokens": 185,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "service_tier": "standard",
+      "speed": "standard"
+    },
+    "diagnostics": null
+  }
+}

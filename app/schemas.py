@@ -4,6 +4,8 @@ Each model arrives with the unit that first uses it. Names describe the
 object, not the product (CLAUDE.md section 6).
 """
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -31,17 +33,30 @@ class Chunk(BaseModel):
     text: str
 
 
+def _drop_docstring(schema: dict[str, Any]) -> None:
+    schema.pop("description", None)
+
+
+# For the models Claude fills in. Pydantic copies a class docstring into the
+# JSON schema, and the schema is sent to Claude: our notes would become part of
+# the prompt, and editing one would change every recorded request.
+_REPLY_CONFIG = ConfigDict(extra="forbid", json_schema_extra=_drop_docstring)
+
+
 class Citation(BaseModel):
     """One quote as Claude wrote it. Unchecked until `verify.py` has seen it.
 
     There is no `superseded` field: code sets that from the index, and Claude
     is never asked (invariant 7).
+
+    `chunk_id` comes last on purpose. Anthropic's docs warn that a list can
+    stop after its first item when each item ends in long free text.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = _REPLY_CONFIG
 
-    chunk_id: str
     quote: str
+    chunk_id: str
 
 
 class GroundedAnswer(BaseModel):
@@ -58,7 +73,7 @@ class GroundedAnswer(BaseModel):
     billed call, and the verifier can settle both for free.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = _REPLY_CONFIG
 
     citations: list[Citation]
     answerable: bool

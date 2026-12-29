@@ -8,9 +8,21 @@ reads is untested, and one whose value nobody has measured yet is a guess.
 """
 
 from functools import lru_cache
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class TokenPrices(BaseModel):
+    """USD per million tokens, for one tier of one model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    input: float
+    output: float
+    cache_read: float
+    cache_write: float  # The 5-minute cache. A 1-hour write costs 2x input.
 
 
 class Settings(BaseSettings):
@@ -84,6 +96,55 @@ class Settings(BaseSettings):
     candidate_k: int = Field(default=20, gt=0)
     # Chunks sent to Claude. Invariant 6 caps this at 5.
     top_k: int = Field(default=5, gt=0, le=5)
+    # Invariant 6's bound on the handbook text in one request. Nothing cuts
+    # text to fit: `_context_fits` below refuses to boot if the chunk settings
+    # could exceed it.
+    max_context_words: int = Field(default=1000, gt=0)
+
+    # --- The Claude call (U16). ---
+    # How much Haiku thinks before it answers. Thinking is billed as output.
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
+    # Includes thinking. A cut-off reply is broken JSON and costs a retry, so
+    # this leaves headroom over the few hundred tokens an answer needs.
+    anthropic_max_tokens: int = Field(default=4096, gt=0)
+    # Upper bound on one /ask request's input, for the spend ledger's worst
+    # case. Measured in U16: 3,473 tokens for five 200-word chunks and a
+    # 500-character question. Re-measure when the prompt or context changes.
+    anthropic_max_input_tokens: int = Field(default=4000, gt=0)
+    # Per attempt, so a question waits at most twice this before it falls back
+    # to the passages. The SDK's own default is ten minutes. The one call timed
+    # in U16 took 2.3 s; the eval's p95 (U24) decides whether this can drop.
+    anthropic_timeout_seconds: float = Field(default=20.0, gt=0)
+    # Invariant 6: one call and at most one retry, both billed.
+    llm_max_attempts: int = Field(default=2, ge=1, le=2)
+
+    # List prices of the pinned model, checked 2026-12-29. Change them with the
+    # model, or the ledger counts the wrong dollars. A prompt over the
+    # threshold, cached tokens included, pays the long prices for everything.
+    # Only the eval's full-context mode gets there; /ask never does.
+    anthropic_prices: TokenPrices = TokenPrices(
+        input=0.10, output=0.50, cache_read=0.01, cache_write=0.125
+    )
+    anthropic_long_prices: TokenPrices = TokenPrices(
+        input=0.50, output=2.50, cache_read=0.05, cache_write=0.625
+    )
+    anthropic_long_prompt_tokens: int = 100_000
+
+    # Per process: a restart, a deploy or a sleep starts the day at zero. The
+    # hard limit is the monthly one on Footnote's Console workspace. 0 turns
+    # Claude off.
+    daily_spend_cap_usd: float = Field(default=0.50, ge=0)
+
+    @model_validator(mode="after")
+    def _context_fits(self) -> Self:
+        """Refuse settings that could send Claude more than `max_context_words`.
+
+        A single paragraph over `max_chunk_words` is never cut, so it could
+        still exceed this. tests/test_config.py checks the committed index.
+        """
+        if self.top_k * self.max_chunk_words > self.max_context_words:
+            raise ValueError("top_k * max_chunk_words is over max_context_words")
+        return self
 
 
 @lru_cache
