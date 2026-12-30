@@ -45,8 +45,9 @@ act on anything.
 
 Violating any of these is a bug regardless of test status.
 
-1. **Every quote is verifiable.** Each citation's `quote` must appear verbatim in a chunk that
-   was retrieved *for this request*. The only normalisation is collapsing whitespace and
+1. **Every quote is verifiable.** Each citation's `quote` must appear verbatim in the chunk it
+   names, and that chunk must have been retrieved *for this request*. Another retrieved chunk
+   saying the same doesn't count. The only normalisation is collapsing whitespace and
    straightening curly quotes; case must match. One failing quote turns the whole answer into
    a refusal with reason `citation_not_found` or `citation_not_retrieved`. Checked by code, in
    `verify.py`, never by the model. Prevents: fabricated quotes and invented sources.
