@@ -1,4 +1,7 @@
-"""Check Claude's citations against the chunks it was sent. Invariant 1.
+"""Decide whether Claude's reply may be shown. Invariants 1, 2 and 7.
+
+`check_citations` asks if every quote is real. `verify` turns that into the
+verdict `/ask` acts on: an answer with flagged citations, or a refusal.
 
 Code, not a model: "are these words in that section?" has one right answer, and
 it comes out the same every time. An LLM judge would give an opinion.
@@ -11,11 +14,26 @@ Pure: no I/O, no config, no logging. `/ask` logs the outcome.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal
 
-from app.schemas import Chunk, Citation
+from app.schemas import Chunk, Citation, GroundedAnswer, VerifiedCitation
 
 CitationFailure = Literal["citation_not_found", "citation_not_retrieved"]
+RefusalReason = Literal["not_in_documents", "empty_answer", "uncited_answer"] | CitationFailure
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """Either an answer with its citations, or a refusal with its reason.
+
+    A shown answer has text, at least one citation and `reason=None`. A
+    refusal has `answer=None`, no citations and a reason.
+    """
+
+    answer: str | None
+    citations: tuple[VerifiedCitation, ...]
+    reason: RefusalReason | None
 
 
 def normalise(text: str) -> str:
@@ -64,3 +82,48 @@ def check_citations(
             return "citation_not_found"
 
     return None
+
+
+def verify(answer: GroundedAnswer, retrieved: Sequence[Chunk]) -> Verdict:
+    """Return the verdict on one reply. The first rule that applies decides it:
+
+        not_in_documents  `answerable` is False. A correct result, not an error.
+        empty_answer      `answer` is None or only whitespace
+        uncited_answer    there are no citations
+        a CitationFailure whatever `check_citations` returns
+
+    If none applies, the answer is shown: its text unchanged, and every
+    citation in Claude's order with `superseded` added.
+
+    `superseded` is the opposite of the cited chunk's `is_current`. It comes
+    from the chunk, never from the edition in the id or from anything Claude
+    wrote (invariant 7). A superseded citation is flagged, not refused: "what
+    was the rule last season?" is a fair question.
+
+    A refusal carries nothing Claude wrote. Its text was never checked, so
+    "not covered, but most clubs..." must not reach the user.
+    """
+    error = (
+        "not_in_documents"
+        if not answer.answerable
+        else "empty_answer"
+        if not (answer.answer and normalise(answer.answer))
+        else "uncited_answer"
+        if not answer.citations
+        else check_citations(answer.citations, retrieved)
+    )
+
+    if error:
+        return Verdict(None, (), error)
+
+    superseded = {chunk.chunk_id: not chunk.is_current for chunk in retrieved}
+    citations = tuple(
+        VerifiedCitation(
+            quote=citation.quote,
+            chunk_id=citation.chunk_id,
+            superseded=superseded[citation.chunk_id],
+        )
+        for citation in answer.citations
+    )
+
+    return Verdict(answer.answer, citations, None)

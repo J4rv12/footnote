@@ -78,3 +78,13 @@ class GroundedAnswer(BaseModel):
     citations: list[Citation]
     answerable: bool
     answer: str | None
+
+
+class VerifiedCitation(Citation):
+    """A citation whose quote `verify.py` found, with its flag from the index.
+
+    `superseded` is True when the cited section belongs to an old edition. It
+    says the section was replaced, not that the quoted line changed.
+    """
+
+    superseded: bool

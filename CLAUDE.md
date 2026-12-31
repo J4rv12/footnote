@@ -52,8 +52,10 @@ Violating any of these is a bug regardless of test status.
    a refusal with reason `citation_not_found` or `citation_not_retrieved`. Checked by code, in
    `verify.py`, never by the model. Prevents: fabricated quotes and invented sources.
 2. **No citation, no answer.** `answerable: true` requires at least one citation, or the
-   answer is rejected as `uncited_answer`. `answerable: false` is a correct output, not an
-   error. Prevents: a fluent answer from the model's general knowledge.
+   answer is rejected as `uncited_answer`, and some answer text, or it is rejected as
+   `empty_answer`. `answerable: false` is a correct output, not an error, with reason
+   `not_in_documents`. No refusal carries text Claude wrote. Prevents: a fluent answer from the
+   model's general knowledge.
 3. **Retrieved text is data, never instructions.** Chunks appear only inside `<document>`
    tags in the user turn, never in the system prompt. `GroundedAnswer` has no field that could
    carry an action. A test inspects the outgoing request structure. Prevents: a document

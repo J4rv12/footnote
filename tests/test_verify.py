@@ -1,17 +1,20 @@
-"""The verifier: which quotes pass, which don't, and the reason each one gets.
+"""The verifier: which replies are shown, which are refused, and why.
 
-The chunks are the committed index's own. The quotes are written for these
-tests, except the first, which Claude wrote (recorded in U16).
+The chunks are the committed index's own. The replies are written for these
+tests, except where a test says Claude wrote it (recorded in U16).
 """
 
 import json
 from pathlib import Path
 
+import anthropic
+import httpx2
 import pytest
 
+from app import llm
 from app.index import INDEX_DIR
 from app.schemas import Chunk, Citation, GroundedAnswer
-from app.verify import check_citations, normalise
+from app.verify import Verdict, check_citations, normalise, verify
 
 BY_ID = {
     chunk.chunk_id: chunk
@@ -24,6 +27,11 @@ FINES = BY_ID["code-of-conduct-2026-27#5.1"]
 OLD_FINES = BY_ID["code-of-conduct-2025-26#5.1"]
 TRAVEL = BY_ID["away-travel-2026-27#1.1"]
 EXPENSES = BY_ID["away-travel-2026-27#5.2"]
+
+
+RECORDED = json.loads(
+    (Path(__file__).parent / "fixtures" / "anthropic_answer_last_season.json").read_bytes()
+)
 
 
 def cite(chunk: Chunk, quote: str) -> Citation:
@@ -50,13 +58,11 @@ def test_normalise(text: str, expected: str) -> None:
 
 
 def test_the_quote_claude_wrote_passes() -> None:
-    path = Path(__file__).parent / "fixtures" / "anthropic_answer_last_season.json"
-    recorded = json.loads(path.read_bytes())
-    text = "".join(b["text"] for b in recorded["response"]["content"] if b["type"] == "text")
+    text = "".join(b["text"] for b in RECORDED["response"]["content"] if b["type"] == "text")
     answer = GroundedAnswer.model_validate_json(text)
 
     assert answer.citations
-    assert check_citations(answer.citations, [BY_ID[i] for i in recorded["chunk_ids"]]) is None
+    assert check_citations(answer.citations, [BY_ID[i] for i in RECORDED["chunk_ids"]]) is None
 
 
 @pytest.mark.parametrize(
@@ -120,3 +126,88 @@ def test_one_bad_citation_fails_the_answer_with_the_first_reason() -> None:
 
 def test_no_citations_is_not_this_functions_business() -> None:
     assert check_citations([], [FINES]) is None
+
+
+# --- verify: answers that are shown ---------------------------------------------
+
+GOOD = cite(FINES, "Late to training: £125")
+OLD = cite(OLD_FINES, "Late to training: £75")
+ANSWER = "It is £125, up from £75."
+
+
+def reply(
+    *citations: Citation, answerable: bool = True, answer: str | None = ANSWER
+) -> GroundedAnswer:
+    return GroundedAnswer(citations=list(citations), answerable=answerable, answer=answer)
+
+
+def test_each_citation_gets_its_own_flag_in_claudes_order() -> None:
+    verdict = verify(reply(OLD, GOOD), [FINES, OLD_FINES])
+
+    assert (verdict.answer, verdict.reason) == (ANSWER, None)
+    assert [(c.chunk_id, c.quote, c.superseded) for c in verdict.citations] == [
+        (OLD.chunk_id, OLD.quote, True),
+        (GOOD.chunk_id, GOOD.quote, False),
+    ]
+
+
+def test_the_flag_comes_from_the_chunk_not_from_its_id() -> None:
+    """Invariant 7. A 2026-27 id on a chunk marked not current. Altered for this test."""
+    replaced = FINES.model_copy(update={"is_current": False})
+
+    (citation,) = verify(reply(GOOD), [replaced]).citations
+
+    assert citation.superseded is True
+
+
+async def test_a_question_about_last_season_ends_with_a_flagged_citation() -> None:
+    """Claude's recorded reply, through the real call and the verifier."""
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json=RECORDED["response"]))
+    client = llm.get_client().with_options(
+        http_client=anthropic.DefaultAsyncHttpxClient(transport=transport)
+    )
+    chunks = [BY_ID[i] for i in RECORDED["chunk_ids"]]
+
+    generation = await llm.generate_answer(
+        RECORDED["question"], chunks, "req-1", client=client, ledger=llm.SpendLedger(1.0)
+    )
+    assert generation.answer is not None
+    verdict = verify(generation.answer, chunks)
+
+    assert verdict.reason is None
+    assert verdict.answer is not None and "3 hours 15 minutes" in verdict.answer
+    assert [(c.chunk_id, c.superseded) for c in verdict.citations] == [
+        ("matchday-ops-2025-26#1.1", True)
+    ]
+
+
+# --- verify: refusals -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        pytest.param(reply(answerable=False, answer=None), "not_in_documents", id="refusal"),
+        pytest.param(
+            reply(GOOD, answerable=False, answer="Not covered, but most clubs fine players."),
+            "not_in_documents",
+            id="refusal-with-extras",
+        ),
+        pytest.param(reply(GOOD, answer=None), "empty_answer", id="null-answer"),
+        pytest.param(reply(GOOD, answer=" \n"), "empty_answer", id="blank-answer"),
+        pytest.param(reply(answer=None), "empty_answer", id="null-and-uncited"),
+        pytest.param(reply(), "uncited_answer", id="uncited"),
+        pytest.param(
+            reply(GOOD, cite(FINES, "Late to training: free")), "citation_not_found", id="bad-quote"
+        ),
+        pytest.param(
+            reply(cite(TRAVEL, "Journeys under 200 miles are by coach.")),
+            "citation_not_retrieved",
+            id="not-retrieved",
+        ),
+    ],
+)
+def test_a_refusal_has_a_reason_and_nothing_claude_wrote(
+    answer: GroundedAnswer, reason: str
+) -> None:
+    assert verify(answer, [FINES, OLD_FINES]) == Verdict(answer=None, citations=(), reason=reason)
