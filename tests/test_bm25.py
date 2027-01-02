@@ -59,12 +59,15 @@ def test_a_query_with_no_known_words_scores_zero_everywhere(query: str) -> None:
 
 def test_a_codename_ranks_its_chunk_first_on_the_handbook() -> None:
     """VIPER appears in one chunk of 130. Dense search can miss a made-up
-    word like this; BM25 must not. Title and text, as U13 will pass them."""
+    word like this; BM25 must not. Title and text, as U13 will pass them.
+
+    The codename is the whole question: with "corner routine" in it, this
+    passed even when VIPER was not in the handbook."""
     lines = (INDEX_DIR / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
     chunks = [Chunk.model_validate_json(line) for line in lines]
     stats = build_stats([f"{c.title}\n\n{c.text}" for c in chunks])
 
-    scores = bm25_scores("Which corner routine is VIPER?", stats, k1=K1, b=B)
+    scores = bm25_scores("VIPER", stats, k1=K1, b=B)
 
     best, runner_up = np.argsort(scores)[::-1][:2]
     assert chunks[best].chunk_id == "set-piece-playbook-2026-27#6.1"
