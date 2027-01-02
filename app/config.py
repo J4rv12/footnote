@@ -135,6 +135,15 @@ class Settings(BaseSettings):
     # Claude off.
     daily_spend_cap_usd: float = Field(default=0.50, ge=0)
 
+    # --- /ask (U19). ---
+    # Per IP, in any rolling hour. The demo's three scenarios and a few
+    # questions of your own fit in 10. 0 refuses everyone.
+    ask_rate_limit_per_hour: int = Field(default=10, ge=0)
+    # `anthropic_max_input_tokens` was measured with a question this long, so
+    # a longer one could cost more than the ledger charges. Re-measure before
+    # raising the 500.
+    max_question_chars: int = Field(default=500, gt=0, le=500)
+
     @model_validator(mode="after")
     def _context_fits(self) -> Self:
         """Refuse settings that could send Claude more than `max_context_words`.

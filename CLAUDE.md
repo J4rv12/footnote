@@ -207,6 +207,7 @@ footnote/
 │   ├── index.py         # load and validate the committed index
 │   ├── llm.py           # Anthropic client, retry, cost accounting, spend ledger
 │   ├── verify.py        # citation verifier, uncited rule, superseded flag
+│   ├── cached_example.json  # a recorded /ask answer, served at a spending cap
 │   ├── prompts/         # versioned .md prompt files (answer_v1.md)
 │   └── routes/          # ask.py, health.py
 ├── corpus/inter-mediate/    # the handbook, one .md per document and edition

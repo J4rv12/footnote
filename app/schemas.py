@@ -4,9 +4,11 @@ Each model arrives with the unit that first uses it. Names describe the
 object, not the product (CLAUDE.md section 6).
 """
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.config import get_settings
 
 
 class Chunk(BaseModel):
@@ -88,3 +90,46 @@ class VerifiedCitation(Citation):
     """
 
     superseded: bool
+
+
+class AskRequest(BaseModel):
+    """What a visitor sends to `/ask`. Anything invalid is a 422 and costs nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+
+    @field_validator("question")
+    @classmethod
+    def _bounded(cls, question: str) -> str:
+        """Trim the question, then require 1 to `max_question_chars` characters.
+
+        Half an emoji, which a browser sends when a length limit cuts one in
+        two, becomes "?". It can't be encoded as UTF-8, so the call to Voyage
+        would crash on it.
+        """
+        question = question.strip().encode("utf-8", "replace").decode("utf-8")
+        limit = get_settings().max_question_chars
+        if not 1 <= len(question) <= limit:
+            raise ValueError(f"question must be 1 to {limit} characters")
+        return question
+
+
+class AskResponse(BaseModel):
+    """What `/ask` sends back: a verified answer, a refusal, or a cached example.
+
+    An answer has text, at least one citation and `reason=None`. A refusal has
+    `answer=None`, no citations and a reason code from `verify.py`.
+
+    `cached` is True when a spending cap was reached. Everything except
+    `request_id` then belongs to a recorded example, `question` included: it is
+    the question that was answered, not the one the visitor asked.
+    """
+
+    request_id: str
+    question: str
+    answer: str | None
+    citations: list[VerifiedCitation]
+    reason: str | None
+    retrieval: Literal["hybrid", "keyword_only"]
+    cached: bool

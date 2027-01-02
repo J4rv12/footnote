@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from app.config import get_settings
 from app.index import CORPUS_DIR, INDEX_DIR, load_index
 from app.logs import configure_logging
-from app.routes import health
+from app.routes import ask, health
 
 # Eager, at import time, on purpose. Uvicorn imports this module to find
 # `app`; if a required setting is missing this raises here, the process exits
@@ -23,3 +23,4 @@ app = FastAPI(title="Footnote", version="0.1.0")
 app.state.index = load_index(INDEX_DIR, CORPUS_DIR, settings)
 
 app.include_router(health.router)
+app.include_router(ask.router)

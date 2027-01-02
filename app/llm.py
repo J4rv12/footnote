@@ -271,10 +271,10 @@ class Generation:
     """What came of one question: an answer or a reason code, never both.
 
     `answer` parsed, but its quotes are unchecked. `reason` is the last
-    attempt's. `/ask` needs it to choose between a cached example
-    (`spend_cap_reached`) and the bare passages (anything else). `cost_usd`
-    adds up every attempt that reported its usage; a timed-out one may have
-    been billed without telling us.
+    attempt's. `/ask` needs it to choose between a cached example (either cap:
+    `spend_cap_reached` or `spend_limit_reached`) and the bare passages
+    (anything else). `cost_usd` adds up every attempt that reported its usage; a
+    timed-out one may have been billed without telling us.
     """
 
     answer: GroundedAnswer | None
