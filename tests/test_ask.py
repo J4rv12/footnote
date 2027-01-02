@@ -56,11 +56,14 @@ class Network:
     claude_status: int = 200
     claude_reply: dict = field(default_factory=lambda: REPLY)
     claude_error: str | None = None
+    voyage_is_down: bool = False
     voyage_calls: int = 0
     claude_calls: int = 0
 
     def voyage(self, request: httpx.Request) -> httpx.Response:
         self.voyage_calls += 1
+        if self.voyage_is_down:
+            raise httpx.ReadTimeout("simulated", request=request)
         return httpx.Response(200, json=VOYAGE_BODY)
 
     def claude(self, request: httpx2.Request) -> httpx2.Response:
@@ -113,6 +116,7 @@ def test_a_question_comes_back_answered_with_its_source_flagged() -> None:
         "question": QUESTION,
         "answer": REPLY["answer"],
         "citations": [{**REPLY["citations"][0], "superseded": True}],
+        "passages": [],
         "reason": None,
         "retrieval": "hybrid",
         "cached": False,
@@ -286,16 +290,72 @@ def test_the_cached_example_still_matches_the_handbook() -> None:
     assert (example.retrieval, example.cached) == ("hybrid", False)
 
 
-# --- failures and the log -------------------------------------------------------
+# --- the two fallbacks ----------------------------------------------------------
 
 
-def test_claude_down_is_503(network: Network, caplog: pytest.LogCaptureFixture) -> None:
-    """Both attempts fail. U20 replaces this with the passages themselves."""
+def warnings_for(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str]]:
+    """The stage and reason code of every line logged as a warning, in order."""
+    return [(r.stage, r.reason) for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_voyage_down_still_answers_by_keyword_search(
+    network: Network, caplog: pytest.LogCaptureFixture
+) -> None:
+    network.voyage_is_down = True
+
+    body = post().json()
+
+    assert body["retrieval"] == "keyword_only"
+    assert body["answer"] == REPLY["answer"]
+    assert network.voyage_calls == 1, "invariant 6 allows one embedding call"
+    assert warnings_for(caplog) == [("embed", "voyage_timeout")]
+
+
+@pytest.mark.parametrize(
+    ("status", "reply", "reason"),
+    [
+        pytest.param(500, REPLY, "llm_status_500", id="outage"),
+        pytest.param(200, {"answer": "Ask the kit man."}, "llm_invalid_output", id="invalid"),
+    ],
+)
+def test_claude_failing_twice_returns_the_passages(
+    network: Network, caplog: pytest.LogCaptureFixture, status: int, reply: dict, reason: str
+) -> None:
+    """Exactly what Claude was sent, in order, with last season's rule marked."""
+    network.claude_status, network.claude_reply = status, reply
+
+    response = post()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["answer"], body["citations"]) == (None, [])
+    assert (body["reason"], body["retrieval"]) == ("passages_only", "hybrid")
+    assert "kit man" not in response.text
+
+    index = app.state.index
+    by_id = dict(zip(index.chunk_ids, index.chunks, strict=True))
+    assert len(body["passages"]) == 5
+    assert all(p["text"] == by_id[p["chunk_id"]].text for p in body["passages"])
+    assert [(p["chunk_id"], p["superseded"]) for p in body["passages"][:2]] == [
+        ("matchday-ops-2025-26#1.1", True),
+        ("matchday-ops-2026-27#1.1", False),
+    ]
+
+    assert network.claude_calls == 2
+    assert warnings_for(caplog) == [("llm", reason), ("llm", reason), ("ask", "passages_only")]
+
+
+def test_both_down_still_returns_passages(network: Network) -> None:
+    network.voyage_is_down = True
     network.claude_status = 500
 
-    assert post().status_code == 503
-    assert network.claude_calls == 2
-    assert ask_line(caplog).outcome == "unavailable"
+    body = post().json()
+
+    assert (body["reason"], body["retrieval"]) == ("passages_only", "keyword_only")
+    assert "matchday-ops-2025-26#1.1" in [p["chunk_id"] for p in body["passages"]]
+
+
+# --- bugs and the log ---------------------------------------------------------
 
 
 def test_a_bug_is_a_500_with_its_traceback_in_the_log(

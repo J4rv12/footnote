@@ -5,12 +5,15 @@ lives in its own module; this one only connects them and picks the HTTP status.
 
     200  an answer, or a refusal with its reason. "Not in the documents" is a
          correct result, so it is not an error status. Also the cached
-         example, when a spending cap is reached.
+         example, when a spending cap is reached, and the two fallbacks below.
     422  the question is blank, too long, or not JSON. Decided before the rate
          limit, so a typo doesn't use up a visitor's allowance.
     429  this IP has used its hourly allowance
-    503  Claude gave no usable answer
     500  a bug in our code
+
+Degrade, never drop (invariant 5). Voyage fails: keyword search alone, tagged
+`retrieval: keyword_only`. Claude fails: the retrieved passages, with the reason
+`passages_only`. Both can happen to one question.
 
 `_limiter` is module state, built once per process, and tests replace it.
 
@@ -31,7 +34,7 @@ from app.index import LoadedIndex
 from app.llm import generate_answer
 from app.logs import log_event
 from app.retrieve import retrieve
-from app.schemas import AskRequest, AskResponse
+from app.schemas import AskRequest, AskResponse, Passage
 from app.security import RateLimiter
 from app.verify import verify
 
@@ -69,10 +72,11 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-async def answer_question(question: str, request_id: str, index: LoadedIndex) -> AskResponse | None:
-    """Run the pipeline on one valid question; None if Claude gave no usable answer.
+async def answer_question(question: str, request_id: str, index: LoadedIndex) -> AskResponse:
+    """Run the pipeline on one valid question.
 
     At either spending cap, returns the cached example under this request's id.
+    If Claude failed for any other reason, returns the passages it was sent.
 
     Voyage and Claude failures don't raise: `embed` and `generate_answer` log
     a reason code and return. Anything raised here is a bug.
@@ -87,7 +91,24 @@ async def answer_question(question: str, request_id: str, index: LoadedIndex) ->
     if generation.reason in SPENDING_CAPS:
         return CACHED_EXAMPLE.model_copy(update={"request_id": request_id, "cached": True})
     if generation.answer is None:
-        return None
+        return AskResponse(
+            request_id=request_id,
+            question=question,
+            answer=None,
+            citations=[],
+            passages=[
+                Passage(
+                    chunk_id=chunk.chunk_id,
+                    title=chunk.title,
+                    text=chunk.text,
+                    superseded=not chunk.is_current,
+                )
+                for chunk in chunks
+            ],
+            reason="passages_only",
+            retrieval=found.mode,
+            cached=False,
+        )
 
     verdict = verify(generation.answer, chunks)
     return AskResponse(
@@ -101,19 +122,19 @@ async def answer_question(question: str, request_id: str, index: LoadedIndex) ->
     )
 
 
-def _outcome(response: AskResponse | None) -> tuple[str, str | None]:
+def _outcome(response: AskResponse) -> tuple[str, str | None]:
     """Return the log line's outcome and reason code.
 
     A reason makes the line a WARNING, so `not_in_documents` goes in the
     outcome instead: it is a correct result, and warning about it would bury
     the refusals that mean Claude misquoted something.
     """
-    if response is None:
-        return "unavailable", "no_answer"
     if response.cached:
         return "cached", None  # The "llm" line already warned, with the cap's name.
     if response.reason == "not_in_documents":
         return "not_in_documents", None
+    if response.reason == "passages_only":
+        return "degraded", "passages_only"  # The "llm" lines say why.
     return ("answered" if response.reason is None else "refused"), response.reason
 
 
@@ -156,6 +177,4 @@ async def ask(body: AskRequest, request: Request) -> AskResponse:
         raise HTTPException(status_code=500, detail="Internal error") from None
 
     log(*_outcome(response))
-    if response is None:
-        raise HTTPException(status_code=503, detail="No answer available right now")
     return response

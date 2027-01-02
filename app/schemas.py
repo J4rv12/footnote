@@ -115,11 +115,29 @@ class AskRequest(BaseModel):
         return question
 
 
+class Passage(BaseModel):
+    """One retrieved section, shown as it is when Claude couldn't answer.
+
+    `superseded` comes from the index, as on a citation (invariant 7). Without
+    it, last season's rule would sit beside this season's with nothing to tell
+    them apart.
+    """
+
+    chunk_id: str
+    title: str
+    text: str
+    superseded: bool
+
+
 class AskResponse(BaseModel):
-    """What `/ask` sends back: a verified answer, a refusal, or a cached example.
+    """What `/ask` sends back: an answer, a refusal, passages, or a cached example.
 
     An answer has text, at least one citation and `reason=None`. A refusal has
     `answer=None`, no citations and a reason code from `verify.py`.
+
+    `passages` is empty unless Claude failed. Then the reason is
+    `passages_only` and it holds the retrieved sections, best first. They are
+    search results, not an answer: nothing has checked that they contain one.
 
     `cached` is True when a spending cap was reached. Everything except
     `request_id` then belongs to a recorded example, `question` included: it is
@@ -130,6 +148,8 @@ class AskResponse(BaseModel):
     question: str
     answer: str | None
     citations: list[VerifiedCitation]
+    # A default, so the example recorded before this field existed still loads.
+    passages: list[Passage] = []
     reason: str | None
     retrieval: Literal["hybrid", "keyword_only"]
     cached: bool
